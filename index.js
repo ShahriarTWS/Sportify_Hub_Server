@@ -51,8 +51,17 @@ async function run() {
 
         app.get('/events', async (req, res) => {
             const { creatorEmail } = req.query;
+
+    
             const filter = creatorEmail ? { creatorEmail } : {};
+
             try {
+                const now = new Date();
+                const bangladeshOffsetMs = 6 * 60 * 60 * 1000;
+                const bdDate = new Date(now.getTime() + bangladeshOffsetMs);
+
+                filter.date = { $gte: bdDate.toISOString() };
+
                 const events = await eventsCollection.find(filter).toArray();
                 res.send(events);
             } catch (error) {
@@ -60,6 +69,7 @@ async function run() {
                 res.status(500).send({ error: 'Internal Server Error' });
             }
         });
+
 
         app.delete('/events/:id', async (req, res) => {
             const id = req.params.id;
