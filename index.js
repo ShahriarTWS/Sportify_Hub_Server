@@ -105,14 +105,14 @@ async function run() {
         // POST /bookings - book an event (only once per user per event)
         app.post('/bookings', async (req, res) => {
             const {
-                id,             
-                name,           
-                date,           
-                location,       
-                creatorName,    
-                creatorEmail,   
-                user_email,     
-                booking_time,   
+                id,
+                name,
+                date,
+                location,
+                creatorName,
+                creatorEmail,
+                user_email,
+                booking_time,
             } = req.body;
 
             if (!id || !user_email) {
@@ -165,6 +165,25 @@ async function run() {
                 res.status(500).json({ error: 'Internal server error' });
             }
         });
+
+        // DELETE a booking by ID
+        app.delete('/bookings/:id', async (req, res) => {
+            const bookingId = req.params.id;
+
+            try {
+                const result = await bookingCollection.deleteOne({ _id: new ObjectId(bookingId) });
+
+                if (result.deletedCount === 1) {
+                    res.status(200).json({ message: 'Booking deleted successfully' });
+                } else {
+                    res.status(404).json({ error: 'Booking not found' });
+                }
+            } catch (error) {
+                console.error('Error deleting booking:', error);
+                res.status(500).json({ error: 'Internal server error' });
+            }
+        });
+
 
         // Send a ping to confirm a successful connection
         await client.db("admin").command({ ping: 1 });
