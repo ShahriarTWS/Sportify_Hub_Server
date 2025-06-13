@@ -36,6 +36,25 @@ async function run() {
             res.send(result);
         })
 
+        app.get('/events/:id', async (req, res) => {
+            const id = req.params.id;
+            console.log("Requested ID:", id);
+            const query = { _id: id }; // since _id is string in DB
+            const result = await eventsCollection.findOne(query);
+            if (!result) {
+                return res.status(404).send({ error: 'Event not found' });
+            }
+            res.send(result);
+        });
+
+        app.post('/events', async (req, res) => {
+            const newEvent = req.body;
+            const result = await eventsCollection.insertOne(newEvent);
+            res.send(result);
+        });
+
+
+
 
         // Send a ping to confirm a successful connection
         await client.db("admin").command({ ping: 1 });
