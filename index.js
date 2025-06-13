@@ -23,23 +23,19 @@ const client = new MongoClient(uri, {
         deprecationErrors: true,
     }
 });
+
 async function run() {
     try {
         // Connect the client to the server	(optional starting in v4.7)
         await client.connect();
 
         const eventsCollection = client.db('sportify-hub').collection('events');
-        //events api
-        app.get('/events', async (req, res) => {
-            const cursor = eventsCollection.find();
-            const result = await cursor.toArray();
-            res.send(result);
-        })
+        const bookingCollection = client.db('sportify-hub').collection('bookings');
 
         app.get('/events/:id', async (req, res) => {
             const id = req.params.id;
             console.log("Requested ID:", id);
-            const query = { _id: id }; // since _id is string in DB
+            const query = { _id: new ObjectId(id) };
             const result = await eventsCollection.findOne(query);
             if (!result) {
                 return res.status(404).send({ error: 'Event not found' });
@@ -53,15 +49,128 @@ async function run() {
             res.send(result);
         });
 
+        app.get('/events', async (req, res) => {
+            const { creatorEmail } = req.query;
+            const filter = creatorEmail ? { creatorEmail } : {};
+            try {
+                const events = await eventsCollection.find(filter).toArray();
+                res.send(events);
+            } catch (error) {
+                console.error('Error fetching events:', error);
+                res.status(500).send({ error: 'Internal Server Error' });
+            }
+        });
+
+        app.delete('/events/:id', async (req, res) => {
+            const id = req.params.id;
+            try {
+                const result = await eventsCollection.deleteOne({ _id: new ObjectId(id) });
+                if (result.deletedCount === 1) {
+                    res.send({ message: 'Event deleted successfully' });
+                } else {
+                    res.status(404).send({ error: 'Event not found or already deleted' });
+                }
+            } catch (error) {
+                console.error('Error deleting event:', error);
+                res.status(500).send({ error: 'Internal server error' });
+            }
+        });
 
 
+        // Update event by id
+        app.put('/events/:id', async (req, res) => {
+            const id = req.params.id;
+            const updateData = req.body;
+
+            try {
+                const filter = { _id: new ObjectId(id) };
+                const updateDoc = { $set: updateData };
+
+                const result = await eventsCollection.updateOne(filter, updateDoc);
+
+                if (result.matchedCount === 0) {
+                    return res.status(404).json({ error: 'Event not found' });
+                }
+
+                res.json({ message: 'Event updated successfully' });
+            } catch (error) {
+                console.error('Error updating event:', error);
+                res.status(500).json({ error: 'Internal server error' });
+            }
+        });
+
+
+        // BOOKINGS APIs
+
+        // POST /bookings - book an event (only once per user per event)
+        app.post('/bookings', async (req, res) => {
+            const {
+                id,             
+                name,           
+                date,           
+                location,       
+                creatorName,    
+                creatorEmail,   
+                user_email,     
+                booking_time,   
+            } = req.body;
+
+            if (!id || !user_email) {
+                return res.status(400).json({ error: 'Event ID and user email are required' });
+            }
+
+            try {
+                // Check if booking exists for this user and event
+                const existingBooking = await bookingCollection.findOne({
+                    eventId: id,
+                    userEmail: user_email,
+                });
+
+                if (existingBooking) {
+                    return res.status(409).json({ error: 'You have already booked this event' });
+                }
+
+                const bookingDoc = {
+                    eventId: id,
+                    eventName: name,
+                    eventDate: date,
+                    eventLocation: location,
+                    eventCreatorName: creatorName || 'Admin',
+                    eventCreatorEmail: creatorEmail || '',
+                    userEmail: user_email,
+                    bookingTime: booking_time || new Date().toISOString(),
+                };
+
+                const result = await bookingCollection.insertOne(bookingDoc);
+
+                res.status(201).json({
+                    message: 'Booking successful',
+                    booking: result.insertedId,
+                });
+            } catch (error) {
+                console.error('Error processing booking:', error);
+                res.status(500).json({ error: 'Internal server error' });
+            }
+        });
+
+        // GET /bookings?user_email=... - get bookings for a user (optional)
+        app.get('/bookings', async (req, res) => {
+            const { user_email } = req.query;
+            try {
+                const filter = user_email ? { userEmail: user_email } : {};
+                const bookings = await bookingCollection.find(filter).toArray();
+                res.json(bookings);
+            } catch (error) {
+                console.error('Error fetching bookings:', error);
+                res.status(500).json({ error: 'Internal server error' });
+            }
+        });
 
         // Send a ping to confirm a successful connection
         await client.db("admin").command({ ping: 1 });
         console.log("Pinged your deployment. You successfully connected to MongoDB!");
     } finally {
-        // Ensures that the client will close when you finish/error
-        // await client.close();
+        // Don't close client connection here
     }
 }
 run().catch(console.dir);
