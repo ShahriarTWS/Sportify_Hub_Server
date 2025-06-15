@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
+const cookieParser = require('cookie-parser');
 dotenv.config();
 const app = express();
 const port = process.env.PORT || 3000;
@@ -11,10 +12,13 @@ const serviceAccount = require("./firebase-admin-service-key.json");
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 
 app.use(cors({
-    origin: 'http://localhost:5173',
+    origin: 'https://sportifyhub.web.app',
     credentials: true,
 }));
 app.use(express.json());
+app.use(cookieParser());
+
+
 
 app.get('/', (req, res) => {
     res.send('Server is running');
@@ -40,23 +44,29 @@ admin.initializeApp({
 
 
 const verifyFirebaseToken = async (req, res, next) => {
-    const authHeader = req.headers?.authorization;
+    let token;
 
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        return res.status(401).send({ message: 'unauthorize access' });
+    if (req.cookies?.token) {
+        token = req.cookies.token;
     }
 
-    const token = authHeader.split(' ')[1];
+    else if (req.headers?.authorization?.startsWith('Bearer ')) {
+        token = req.headers.authorization.split(' ')[1];
+    }
+
+    if (!token) {
+        return res.status(401).send({ message: 'unauthorized access' });
+    }
 
     try {
         const decoded = await admin.auth().verifyIdToken(token);
-        console.log('decoded token', decoded);
         req.decoded = decoded;
-        next(); // ✅ Move to the next middleware/route
+        next();
     } catch (error) {
-        return res.status(401).send({ message: 'unauthorize access' });
+        return res.status(401).send({ message: 'unauthorized access' });
     }
-}
+};
+
 
 
 
@@ -68,6 +78,39 @@ async function run() {
 
         const eventsCollection = client.db('sportify-hub').collection('events');
         const bookingCollection = client.db('sportify-hub').collection('bookings');
+
+        //======================================================================
+        app.post('/login', async (req, res) => {
+            const { token } = req.body;
+
+            if (!token) {
+                return res.status(400).send({ message: 'Token is required' });
+            }
+
+            try {
+                const decoded = await admin.auth().verifyIdToken(token);
+
+                res.cookie('token', token, {
+                    httpOnly: true,
+                    secure: process.env.NODE_ENV === 'production', // only true in production
+                    sameSite: 'Lax',
+                    maxAge: 60 * 60 * 1000, // 1 hour
+                });
+
+                res.send({ message: 'Login successful' });
+            } catch (error) {
+                console.error('Login error:', error);
+                res.status(401).send({ message: 'Unauthorized' });
+            }
+        });
+        //-------------------------------------------------------------
+
+        app.post('/logout', (req, res) => {
+            res.clearCookie('token');
+            res.send({ message: 'Logged out successfully' });
+        });
+
+        //======================================================================
 
         app.get('/events/:id', async (req, res) => {
             const id = req.params.id;
