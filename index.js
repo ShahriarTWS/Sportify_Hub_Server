@@ -4,9 +4,16 @@ const dotenv = require('dotenv');
 dotenv.config();
 const app = express();
 const port = process.env.PORT || 3000;
+
+const admin = require("firebase-admin");
+const serviceAccount = require("./firebase-admin-service-key.json");
+
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 
-app.use(cors());
+app.use(cors({
+    origin: 'http://localhost:5173',
+    credentials: true,
+}));
 app.use(express.json());
 
 app.get('/', (req, res) => {
@@ -23,6 +30,36 @@ const client = new MongoClient(uri, {
         deprecationErrors: true,
     }
 });
+
+
+
+
+admin.initializeApp({
+    credential: admin.credential.cert(serviceAccount)
+});
+
+
+const verifyFirebaseToken = async (req, res, next) => {
+    const authHeader = req.headers?.authorization;
+
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        return res.status(401).send({ message: 'unauthorize access' });
+    }
+
+    const token = authHeader.split(' ')[1];
+
+    try {
+        const decoded = await admin.auth().verifyIdToken(token);
+        console.log('decoded token', decoded);
+        req.decoded = decoded;
+        next(); // ✅ Move to the next middleware/route
+    } catch (error) {
+        return res.status(401).send({ message: 'unauthorize access' });
+    }
+}
+
+
+
 
 async function run() {
     try {
@@ -49,10 +86,29 @@ async function run() {
             res.send(result);
         });
 
-        app.get('/events', async (req, res) => {
-            const { creatorEmail } = req.query;
+        app.get('/all-events', async (req, res) => {
+            try {
+                const now = new Date();
+                const bangladeshOffsetMs = 6 * 60 * 60 * 1000;
+                const bdDate = new Date(now.getTime() + bangladeshOffsetMs);
 
-    
+                const filter = { date: { $gte: bdDate.toISOString() } }; // ✅ fixed here
+
+                const events = await eventsCollection.find(filter).toArray();
+                res.send(events);
+            } catch (error) {
+                console.error('Error fetching events:', error);
+                res.status(500).send({ error: 'Internal Server Error' });
+            }
+        });
+
+
+        //---------------------------JWT
+        app.get('/events', verifyFirebaseToken, async (req, res) => {
+            const { creatorEmail } = req.query;
+            if (creatorEmail !== req.decoded.email) {
+                return res.status(403).send({ message: 'forbidden access' })
+            }
             const filter = creatorEmail ? { creatorEmail } : {};
 
             try {
@@ -128,7 +184,6 @@ async function run() {
             if (!id || !user_email) {
                 return res.status(400).json({ error: 'Event ID and user email are required' });
             }
-
             try {
                 // Check if booking exists for this user and event
                 const existingBooking = await bookingCollection.findOne({
@@ -163,9 +218,13 @@ async function run() {
             }
         });
 
-        // GET /bookings?user_email=... - get bookings for a user (optional)
-        app.get('/bookings', async (req, res) => {
+        // -------------JWT
+        app.get('/bookings', verifyFirebaseToken, async (req, res) => {
             const { user_email } = req.query;
+
+            if (user_email !== req.decoded.email) {
+                return res.status(403).send({ message: 'forbidden access' })
+            }
             try {
                 const filter = user_email ? { userEmail: user_email } : {};
                 const bookings = await bookingCollection.find(filter).toArray();
