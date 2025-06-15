@@ -280,6 +280,21 @@ async function run() {
             }
         });
 
+
+        // GET /bookings/count/:id - Count bookings for an event
+        app.get('/bookings/count/:id', async (req, res) => {
+            const eventId = req.params.id;
+
+            try {
+                const count = await bookingCollection.countDocuments({ eventId: eventId });
+                res.json({ count });
+            } catch (error) {
+                console.error('Error counting bookings:', error);
+                res.status(500).json({ error: 'Internal server error' });
+            }
+        });
+
+
         // DELETE a booking by ID
         app.delete('/bookings/:id', async (req, res) => {
             const bookingId = req.params.id;
