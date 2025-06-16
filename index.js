@@ -125,7 +125,11 @@ async function run() {
             res.send(result);
         });
 
-        app.post('/events', async (req, res) => {
+        app.post('/events', verifyFirebaseToken, async (req, res) => {
+            const { creatorEmail } = req.body;
+            if (creatorEmail !== req.decoded.email) {
+                return res.status(403).send({ message: 'forbidden access' })
+            }
             const newEvent = req.body;
             const result = await eventsCollection.insertOne(newEvent);
             res.send(result);
@@ -137,7 +141,7 @@ async function run() {
                 const bangladeshOffsetMs = 6 * 60 * 60 * 1000;
                 const bdDate = new Date(now.getTime() + bangladeshOffsetMs);
 
-                const filter = { date: { $gte: bdDate.toISOString() } }; // ✅ fixed here
+                const filter = { date: { $gte: bdDate.toISOString() } };
 
                 const events = await eventsCollection.find(filter).toArray();
                 res.send(events);
@@ -189,9 +193,13 @@ async function run() {
 
 
         // Update event by id
-        app.put('/events/:id', async (req, res) => {
+        app.put('/events/:id', verifyFirebaseToken, async (req, res) => {
             const id = req.params.id;
             const updateData = req.body;
+            const { creatorEmail } = req.body;
+            if (creatorEmail !== req.decoded.email) {
+                return res.status(403).send({ message: 'forbidden access' })
+            }
 
             try {
                 const filter = { _id: new ObjectId(id) };
