@@ -15,6 +15,7 @@ const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 
 app.use(cors({
     origin: 'https://sportifyhub.web.app',
+    // origin: 'http://localhost:5173',
     credentials: true,
 }));
 app.use(express.json());
@@ -322,7 +323,7 @@ async function run() {
         });
 
 
-        // // Send a ping to confirm a successful connection
+        // Send a ping to confirm a successful connection
         // await client.db("admin").command({ ping: 1 });
         // console.log("Pinged your deployment. You successfully connected to MongoDB!");
     } finally {
